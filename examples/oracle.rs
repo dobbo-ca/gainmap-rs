@@ -75,6 +75,7 @@ fn limits() -> Limits {
 /// The regular files of `dir` (symlinks followed), sorted by name.
 fn files(dir: &Path) -> io::Result<Vec<(String, PathBuf)>> {
     let mut out = Vec::new();
+    // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path -- developer tool, paths come from its own command line
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if fs::metadata(&path).is_ok_and(|m| m.is_file()) {
@@ -233,7 +234,7 @@ fn uhdr_cmd(dir: &Path, out: &Path, raw: bool) -> io::Result<()> {
     let limits = limits();
     let cancel = AtomicBool::new(false);
     for (name, path) in files(dir)? {
-        let data = fs::read(&path)?;
+        let data = fs::read(&path)?; // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path -- developer tool, paths come from its own command line
         let r = uhdr_one(&data, &limits, &cancel);
         for (ext, bytes) in r.files.iter().filter(|_| raw) {
             fs::write(out.join(format!("{name}.{ext}")), bytes)?;
@@ -291,7 +292,7 @@ fn avif_cmd(dir: &Path, out: &Path) -> io::Result<()> {
     let limits = limits();
     let cancel = AtomicBool::new(false);
     for (name, path) in files(dir)? {
-        let data = fs::read(&path)?;
+        let data = fs::read(&path)?; // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path -- developer tool, paths come from its own command line
         fs::write(
             out.join(format!("{name}.txt")),
             avif_one(&data, &limits, &cancel),
@@ -488,7 +489,7 @@ fn planes_cmd(dir: &Path, out: &Path) -> io::Result<()> {
     fs::create_dir_all(out)?;
     let mut failed = false;
     for (name, path) in files(dir)? {
-        let data = fs::read(&path)?;
+        let data = fs::read(&path)?; // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path -- developer tool, paths come from its own command line
         for b in planes_one(&name, &data, out)? {
             eprintln!("oracle: planes {name}: {b}");
             failed = true;
@@ -618,7 +619,7 @@ fn xmp_cmd(dir: &Path, out: &Path) -> io::Result<()> {
     let cancel = AtomicBool::new(false);
     let mut text = String::new();
     for (name, path) in files(dir)? {
-        let data = fs::read(&path)?;
+        let data = fs::read(&path)?; // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path -- developer tool, paths come from its own command line
         text.push_str(&xmp_one(&name, &data, &limits, &cancel));
         text.push('\n');
     }
@@ -800,7 +801,7 @@ fn gen_one(name: &str, d: &[u8], out: &Path) -> io::Result<usize> {
 fn gen_cmd(dir: &Path, out: &Path) -> io::Result<()> {
     fs::create_dir_all(out)?;
     for (name, path) in files(dir)? {
-        let d = fs::read(&path)?;
+        let d = fs::read(&path)?; // nosemgrep: rust.actix.path-traversal.tainted-path.tainted-path -- developer tool, paths come from its own command line
         if d.len() <= 8 << 20 && d.starts_with(&[0xff, 0xd8]) {
             gen_one(&name, &d, out)?;
         }
