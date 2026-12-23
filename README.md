@@ -60,8 +60,8 @@ Details: [docs/limits.md](docs/limits.md).
   absent because the Planes API reports the coded data as stored; a caller that does not want it
   drops the fields.
 
-HEVC is covered by patent pools; AV1 is royalty-free. Low risk for a private app; review before
-anything public.
+HEVC is covered by patent pools; AV1 is royalty-free. Review before
+any public use.
 
 ## Docs
 
