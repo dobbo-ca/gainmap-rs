@@ -1,6 +1,6 @@
 # Testing
 
-All builds and tests run in CI (nothing runs on the owner's Mac). The tests build their inputs in
+All builds and tests run in CI (nothing runs on a developer machine). The tests build their inputs in
 code: valid baseline JPEGs come from the `jpeg` encoder, then XMP, ISO 21496-1 and MPF segments
 are added around them (tests/common/mod.rs). HEIF and AVIF files are built box by box in the same file, with item data that is not a valid HEVC or AV1 stream, so the tests reach the codec but cannot check pixels: pixels are checked in the parity run against libheif and libavif (docs/parity.md). No binary fixtures.
 
