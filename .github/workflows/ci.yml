@@ -1,11 +1,8 @@
+# PR CI runs from a /ci comment (pr.yml); workflow_dispatch runs it by hand.
 name: ci
 on:
-  # main: the jobs a PR does not run, and `test` warms the cache that /ci restores.
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md', 'LICENSE', 'NOTICE']
   workflow_dispatch: {}
-  # From /ci (pr.yml): only `test` runs.
+  # From /ci (pr.yml).
   workflow_call:
     inputs:
       ref:
@@ -33,8 +30,8 @@ jobs:
   # them while those repos are private, and it reaches the build only as a BuildKit secret. The
   # layers are saved to the Actions cache (one scope per job).
   # Fork PRs get no secrets: `test` runs without a token (the dependencies are public).
-  # A PR needs only `test` (/ci); arm64, parity, parity-ref and parity-arm64 run on main and on
-  # workflow_dispatch. On a push to main `test` builds only the `deps` stage (cache warm-up).
+  # Every job runs on /ci and on workflow_dispatch. A push to main only warms the cache
+  # (ci-cache.yml).
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -60,25 +57,25 @@ jobs:
         with:
           context: .
           file: .github/ci/Dockerfile
-          target: ${{ github.event_name == 'push' && 'deps' || 'ci' }}
+          target: ci
           push: false
           outputs: type=cacheonly
           cache-from: type=gha,scope=gainmap-rs-test
-          # Only main and dispatch runs export, so /ci (issue_comment) restores the cache of main
-          # and never saves PR output.
-          cache-to: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'type=gha,mode=max,scope=gainmap-rs-test' || '' }}
+          # A /ci run only reads: the default branch saves the cache (ci-cache.yml, or a
+          # workflow_dispatch run here).
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-test' || '' }}
           secrets: |
             gh_token=${{ steps.app.outputs.token }}
 
   # The whole suite on a native aarch64 runner.
   arm64:
-    if: ${{ !inputs.ref }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { lfs: false }
+        with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
       - id: app
+        if: ${{ !inputs.fork }}
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ vars.CI_READ_APP_ID }}
@@ -100,7 +97,7 @@ jobs:
           push: false
           outputs: type=cacheonly
           cache-from: type=gha,scope=gainmap-rs-arm64
-          cache-to: type=gha,mode=max,scope=gainmap-rs-arm64
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-arm64' || '' }}
           secrets: |
             gh_token=${{ steps.app.outputs.token }}
 
@@ -109,13 +106,13 @@ jobs:
   # compares them and runs the mutations. The report is the artifact parity-report; the job fails when
   # its status is not 0.
   parity:
-    if: ${{ !inputs.ref }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { lfs: false }
+        with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
       - id: app
+        if: ${{ !inputs.fork }}
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ vars.CI_READ_APP_ID }}
@@ -136,8 +133,11 @@ jobs:
           target: parity-report
           push: false
           outputs: type=local,dest=parity-out
-          cache-from: type=gha,scope=gainmap-rs-parity
-          cache-to: type=gha,mode=max,scope=gainmap-rs-parity
+          cache-from: |
+            type=gha,scope=gainmap-rs-parity
+            type=gha,scope=gainmap-rs-test
+            type=gha,scope=gainmap-rs-corpus
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-parity' || '' }}
           secrets: |
             gh_token=${{ steps.app.outputs.token }}
       - if: always()
@@ -154,13 +154,13 @@ jobs:
   # The x86_64 reference output of the oracle example on every 4th corpus file, for parity-arm64.
   # Only the checksums of the outputs are kept, so the artifact is small.
   parity-ref:
-    if: ${{ !inputs.ref }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { lfs: false }
+        with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
       - id: app
+        if: ${{ !inputs.fork }}
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ vars.CI_READ_APP_ID }}
@@ -181,8 +181,11 @@ jobs:
           target: x86-ref-out
           push: false
           outputs: type=local,dest=parity-ref
-          cache-from: type=gha,scope=gainmap-rs-parity-ref
-          cache-to: type=gha,mode=max,scope=gainmap-rs-parity-ref
+          cache-from: |
+            type=gha,scope=gainmap-rs-parity-ref
+            type=gha,scope=gainmap-rs-test
+            type=gha,scope=gainmap-rs-corpus
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-parity-ref' || '' }}
           secrets: |
             gh_token=${{ steps.app.outputs.token }}
       # A tar file: upload-artifact refuses file names with some characters (such as `:`).
@@ -196,19 +199,19 @@ jobs:
   # The oracle example built natively on an aarch64 runner gives byte-identical output to the
   # x86_64 build of parity-ref on every 4th corpus file.
   parity-arm64:
-    if: ${{ !inputs.ref }}
     needs: parity-ref
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { lfs: false }
+        with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: parity-ref-x86
           path: ${{ runner.temp }}/x86ref-tar
       - run: mkdir -p "$RUNNER_TEMP/x86ref" && tar -C "$RUNNER_TEMP/x86ref" -xf "$RUNNER_TEMP/x86ref-tar/parity-ref.tar"
       - id: app
+        if: ${{ !inputs.fork }}
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ vars.CI_READ_APP_ID }}
@@ -230,7 +233,9 @@ jobs:
           build-contexts: x86ref=${{ runner.temp }}/x86ref
           push: false
           outputs: type=cacheonly
-          cache-from: type=gha,scope=gainmap-rs-parity-arm64
-          cache-to: type=gha,mode=max,scope=gainmap-rs-parity-arm64
+          cache-from: |
+            type=gha,scope=gainmap-rs-parity-arm64
+            type=gha,scope=gainmap-rs-arm64
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-parity-arm64' || '' }}
           secrets: |
             gh_token=${{ steps.app.outputs.token }}

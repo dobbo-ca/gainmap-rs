@@ -28,10 +28,10 @@ docs/fuzzing.md, docs/corpus.md and docs/benchmarks.md.
 ## CI jobs (`.github/workflows/ci.yml`)
 
 - `test`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`, each also with `--no-default-features` (the codec features off), and the
-  aarch64 release build. Runs on a `/ci` comment on a pull request (`pr.yml`, with Semgrep), which reports the `ci` status, and on dispatch; a push to `main` builds only its dependency stage, to warm the cache.
-- `arm64`: `cargo test` for aarch64 on a native arm64 runner (`ubuntu-24.04-arm`). Push to `main` and dispatch only.
+  aarch64 release build. Runs on a `/ci` comment on a pull request (`pr.yml`, with Semgrep), which reports the `ci` status, and on dispatch; a push to `main` only warms the cache (`ci-cache.yml`).
+- `arm64`: `cargo test` for aarch64 on a native arm64 runner (`ubuntu-24.04-arm`). Runs when `test` does (`/ci` and dispatch), like the parity jobs.
 - `parity`: the C and C++ oracles against `examples/oracle.rs` on the same inputs.
 - `parity-ref`, `parity-arm64`: the x86_64 oracle output of a subset of the inputs (checksums, from an x86_64 runner), and the same oracle built natively for aarch64 on an arm64 runner, compared with it.
 - `fuzz` and `bench`: weekly or on dispatch.
 
-The crate is done when `arm64`, `parity` and `parity-arm64` are green on `main`.
+The crate is done when `arm64`, `parity` and `parity-arm64` are green on `/ci`.

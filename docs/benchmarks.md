@@ -2,7 +2,7 @@
 
 There is no speed bar: the numbers are information only and never fail a job.
 
-`.github/workflows/bench.yml` (`workflow_dispatch` and push to `main`, not required) builds the CI
+`.github/workflows/bench.yml` (`workflow_dispatch`, not required) builds the CI
 image and times, on the JPEG files of the parity corpus in one container:
 
 - libultrahdr 2.0.2 with libjpeg-turbo 3.2.0 (`tests/parity/uhdr_oracle.cpp --no-raw`): probe of
