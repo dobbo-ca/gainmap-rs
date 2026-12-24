@@ -1,10 +1,9 @@
 # CI image: Rust runs here, built with docker buildx on GitHub-hosted runners (ubuntu-24.04 for
 # x86_64, ubuntu-24.04-arm for the native arm64 stages).
 # The crate depends on dobbo-ca/jpeg-rs, exif-rs, isobmff-rs, hevc-rs and av1-rs by git rev,
-# and those on dobbo-ca/deflate-rs; while those repos are private the fetch is the only step that needs the GitHub App
-# token, passed as the BuildKit secret `gh_token` (never a build arg, never written to a layer);
-# every later step runs offline. jpeg-rs also pulls rayon from crates.io, and the fuzz crate pulls
-# libfuzzer-sys, so the same step fetches the registry crates too.
+# and those on dobbo-ca/deflate-rs; all are public. jpeg-rs also pulls rayon from crates.io, and the
+# fuzz crate pulls libfuzzer-sys, so one step fetches the git and registry crates; every later step
+# runs offline.
 # Every tool is installed in a stage before `COPY . .`, so a new commit does not install it again,
 # and the fetch runs from the manifests and lockfiles alone, so a commit that leaves them alone
 # does not fetch again.
@@ -26,7 +25,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY tests/fuzz/Cargo.toml tests/fuzz/Cargo.lock tests/fuzz/
 RUN mkdir -p src tests/fuzz/fuzz_targets && touch src/lib.rs \
     && for t in read decode iso mpf xmp scan; do touch tests/fuzz/fuzz_targets/$t.rs; done
-RUN --mount=type=secret,id=gh_token git config --global url."https://x-access-token:$(cat /run/secrets/gh_token)@github.com/".insteadOf "https://github.com/" && CARGO_NET_GIT_FETCH_WITH_CLI=true cargo fetch --locked && CARGO_NET_GIT_FETCH_WITH_CLI=true cargo fetch --locked --manifest-path tests/fuzz/Cargo.toml && git config --global --unset-all url."https://x-access-token:$(cat /run/secrets/gh_token)@github.com/".insteadOf \
+RUN cargo fetch --locked && cargo fetch --locked --manifest-path tests/fuzz/Cargo.toml \
     && rm -rf src tests/fuzz/fuzz_targets
 
 FROM toolchain AS src
