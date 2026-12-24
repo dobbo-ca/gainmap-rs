@@ -133,8 +133,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends libjpeg62-turbo
 COPY --from=gen-avif /opt/gen /opt/gen
 COPY --from=gen-heic /opt/gen /opt/gen
 
-# Parity: fetch.sh puts the public corpus into the shared /corpus cache mount (once per BuildKit
-# cache), gen.sh makes the generated files beside it (every run), run.sh compares examples/oracle.rs with libultrahdr + libjpeg-turbo (pixels and metadata),
+# The public corpus of tests/parity/corpus.tsv, fetched into a layer: only a change to fetch.sh or
+# the list downloads it again. The stages below bind-mount it.
+FROM toolchain AS corpus
+COPY tests/parity/fetch.sh tests/parity/corpus.tsv /parity/
+RUN sh /parity/fetch.sh /corpus
+
+# Parity: the `corpus` layer is mounted at /corpus (writes are dropped after the RUN) and fetch.sh
+# checks it again, gen.sh makes the generated files beside it (every run), run.sh compares examples/oracle.rs with libultrahdr + libjpeg-turbo (pixels and metadata),
 # libavif (fractions) and ExifTool (XMP) over it, runs the mutations through the Rust oracle, and
 # writes /report (summary.md, status). The step never fails on a parity difference, so the report
 # is kept; the workflow fails the job when /report/status is not 0 (if run.sh wrote no status, the
@@ -145,7 +151,7 @@ COPY --from=deps /usr/local/cargo/git /usr/local/cargo/git
 ENV CARGO_NET_OFFLINE=true
 COPY . .
 RUN --mount=type=cache,id=gainmap-target,target=/src/target,sharing=locked \
-    --mount=type=cache,id=gainmap-corpus,target=/corpus,sharing=locked \
+    --mount=type=bind,from=corpus,source=/corpus,target=/corpus,rw \
     find src examples tests -name '*.rs' -exec touch {} + \
     && sh tests/parity/fetch.sh /corpus \
     && sh tests/parity/gen.sh /corpus \
@@ -162,7 +168,7 @@ COPY --from=parity /report /
 # its `uhdr`, `avif`, `planes` and `xmp` outputs (text, coded bytes and pixels) go to /ref.
 FROM src AS x86-ref
 RUN --mount=type=cache,id=gainmap-target,target=/src/target,sharing=locked \
-    --mount=type=cache,id=gainmap-corpus,target=/corpus,sharing=locked \
+    --mount=type=bind,from=corpus,source=/corpus,target=/corpus,rw \
     find src examples tests -name '*.rs' -exec touch {} + \
     && sh tests/parity/fetch.sh /corpus \
     && cargo build --locked --release --example oracle \
@@ -177,7 +183,7 @@ COPY --from=x86-ref /ref /
 # `x86ref`. The outputs of one input are deleted before the next, so the layer stays small.
 FROM native-arm64 AS parity-arm64
 RUN --mount=type=cache,id=gainmap-target,target=/src/target,sharing=locked \
-    --mount=type=cache,id=gainmap-corpus,target=/corpus,sharing=locked \
+    --mount=type=bind,from=corpus,source=/corpus,target=/corpus,rw \
     --mount=type=bind,from=x86ref,target=/ref \
     find src examples tests -name '*.rs' -exec touch {} + \
     && sh tests/parity/fetch.sh /corpus \
@@ -197,7 +203,7 @@ COPY --from=deps /usr/local/cargo/git /usr/local/cargo/git
 ENV CARGO_NET_OFFLINE=true
 COPY . .
 RUN cargo +nightly fuzz build --fuzz-dir tests/fuzz
-RUN --mount=type=cache,id=gainmap-corpus,target=/corpus,sharing=locked \
+RUN --mount=type=bind,from=corpus,source=/corpus,target=/corpus,rw \
     sh tests/parity/fetch.sh /corpus && sh tests/fuzz/make-seeds.sh /seeds /corpus && find /seeds -type f | wc -l
 
 # Benchmark (bench.yml): libultrahdr + libjpeg-turbo and the Rust bench example over the same
@@ -209,7 +215,7 @@ COPY --from=deps /usr/local/cargo/git /usr/local/cargo/git
 ENV CARGO_NET_OFFLINE=true
 COPY . .
 RUN --mount=type=cache,id=gainmap-target,target=/src/target,sharing=locked \
-    --mount=type=cache,id=gainmap-corpus,target=/corpus,sharing=locked \
+    --mount=type=bind,from=corpus,source=/corpus,target=/corpus,rw \
     find src examples tests -name '*.rs' -exec touch {} + \
     && sh tests/parity/fetch.sh /corpus \
     && sh tests/parity/inputs.sh /corpus /work/in \

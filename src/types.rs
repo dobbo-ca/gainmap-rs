@@ -219,18 +219,7 @@ pub struct Pixels {
     pub data: Vec<u8>,
 }
 
-/// The chroma format of decoded [`Planes`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Chroma {
-    /// 4:0:0, one plane (Y).
-    Mono,
-    /// 4:2:0, three planes (Y, Cb, Cr), chroma at half width and half height.
-    Yuv420,
-    /// 4:2:2, three planes, chroma at half width.
-    Yuv422,
-    /// 4:4:4, three planes.
-    Yuv444,
-}
+pub use isobmff::Chroma;
 
 /// The samples of one [`Plane`], rows without padding (stride is the plane width).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -329,14 +318,6 @@ impl Picture {
         match self {
             Self::Pixels(p) => Some(p),
             Self::Planes(_) => None,
-        }
-    }
-
-    /// The planes of a HEIF or AVIF picture.
-    pub fn as_planes(&self) -> Option<&Planes> {
-        match self {
-            Self::Planes(p) => Some(p),
-            Self::Pixels(_) => None,
         }
     }
 

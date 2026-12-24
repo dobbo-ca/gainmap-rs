@@ -2,7 +2,7 @@
 
 The parity run (docs/parity.md) reads public files, and files generated in CI from them with open-source tools. Every file has a clear licence, which
 is recorded here and in `tests/parity/corpus.tsv`. No file is kept in this repository:
-`tests/parity/fetch.sh` downloads them into the CI cache mount `/corpus`, checks the size (and the
+`tests/parity/fetch.sh` downloads them into an image layer that CI mounts at `/corpus`, checks the size (and the
 SHA-256 where it is pinned) and prints the SHA-256 of each file, so a "-" in `corpus.tsv` can be
 pinned after the first run. No personal photos of ours are used.
 
@@ -148,7 +148,7 @@ base or a 10-bit base (`ultrahdr_app` has no option for them, and its libheif pa
 8-bit image per item; a C driver against the patched libheif would be the way, not built), a HEIC
 grid gain map (libheif PR 1503 takes one image), and an iOS 18 HEIC (Apple `auxl` gain map plus a
 `tmap`; no licensed sample). `parity-arm64` and `bench` do not run `gen.sh` (their images have no generators)
-and `inputs.sh` ignores `gen.names` for them, so their inputs depend on the commit and not on the shared cache.
+and `inputs.sh` ignores `gen.names` for them, so their inputs depend on the commit alone.
 
 ## Attribution
 

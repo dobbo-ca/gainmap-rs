@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fetches the public parity corpus listed in tests/parity/corpus.tsv into <dir>/files:
-# tests/parity/fetch.sh <dir>   (CI uses the cache mount /corpus)
+# tests/parity/fetch.sh <dir>   (the CI `corpus` stage runs it on /corpus)
 #
 # corpus.tsv columns (tab-separated): name, url, licence, sha256 or "-", size in bytes or "-".
 # <dir>/files/<name>.ok is the stamp of a finished file. A file with the stamp is checked again
@@ -27,7 +27,7 @@ grep -v '^#' "$here/corpus.tsv" | grep -v '^$' > "$dir/corpus.rows"
 
 while IFS="$tab" read -r name url licence sha size; do
   # A stamped file is checked again against corpus.tsv on every run (size, then sha256: cheap
-  # next to a fetch), because the cache is shared between branches and corpus.tsv may have been
+  # next to a fetch), because <dir> may be older than corpus.tsv, which may have been
   # re-pinned. A file that no longer matches is fetched again.
   if [ -e "$files/$name.ok" ] && [ -f "$files/$name" ]; then
     have_size=$(wc -c < "$files/$name" | tr -d ' ')
