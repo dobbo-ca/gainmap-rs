@@ -191,7 +191,7 @@ offset set to 0, `u32::MAX`, the file length, and plus and minus one; MPF entry 
 bound the disk use: it runs both oracles into temp dirs, compares the `.txt` files with `diff`
 (uhdr: after reducing the first line to `ok` or not; avif: see above) and the raw files with
 `cmp`, and deletes them. The inputs are the names listed in `corpus.tsv` (`inputs.sh`), not
-whatever else the shared cache holds, and `fetch.sh` checks size and SHA-256 of every cached file
+whatever else the corpus directory holds, and `fetch.sh` checks size and SHA-256 of every file
 on every run. Channels: `uhdr-txt` (the status line and the metadata lines), `uhdr-dims` (the
 base and gain-map sizes and the channel count, lines 2 to 6; compared only when libultrahdr read
 the file), `uhdr-base-jpg`, `uhdr-gm-jpg`, `uhdr-base-rgba`, `uhdr-gm-raw`, `avif`,

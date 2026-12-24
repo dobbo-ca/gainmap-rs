@@ -3,7 +3,7 @@
 
 use crate::budget::Budget;
 use crate::heif::{IDEN_DEPTH, checked_image};
-use crate::{Chroma, Error, Limit, Limits, Plane, Planes, Samples};
+use crate::{Error, Limit, Limits, Plane, Planes, Samples};
 
 /// The helper's limit, out-of-memory and cancel errors map to ours; `Malformed` and
 /// `Unsupported` keep their token. It reports nothing else for planes; a variant it might add
@@ -115,12 +115,7 @@ pub(crate) fn apply(
     let input = isobmff::Planes {
         width,
         height,
-        chroma: match chroma {
-            Chroma::Mono => isobmff::Chroma::Mono,
-            Chroma::Yuv420 => isobmff::Chroma::Yuv420,
-            Chroma::Yuv422 => isobmff::Chroma::Yuv422,
-            Chroma::Yuv444 => isobmff::Chroma::Yuv444,
-        },
+        chroma,
         planes: planes
             .into_iter()
             .map(|p| isobmff::Plane {
@@ -151,12 +146,7 @@ pub(crate) fn apply(
     Ok(Planes {
         width: out.width,
         height: out.height,
-        chroma: match out.chroma {
-            isobmff::Chroma::Mono => Chroma::Mono,
-            isobmff::Chroma::Yuv420 => Chroma::Yuv420,
-            isobmff::Chroma::Yuv422 => Chroma::Yuv422,
-            isobmff::Chroma::Yuv444 => Chroma::Yuv444,
-        },
+        chroma: out.chroma,
         planes: out
             .planes
             .into_iter()
@@ -182,6 +172,7 @@ pub(crate) fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Chroma;
     use std::sync::atomic::AtomicBool;
 
     type Item<'a> = (u16, &'a [u8; 4], &'a [u8], &'a [u8]);

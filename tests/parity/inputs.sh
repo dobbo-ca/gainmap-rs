@@ -11,8 +11,8 @@ out=${2:?usage: inputs.sh <corpus> <out-dir> [every-n]}
 every=${3:-1}
 mkdir -p "$out"
 here=$(cd "$(dirname "$0")" && pwd)
-# Only the names listed in corpus.tsv, not whatever else the shared cache holds (other
-# branches leave files there). A listed file that is not in the corpus is skipped; the minimum
+# Only the names listed in corpus.tsv, not whatever else the directory holds (a kept
+# directory can hold files of an older list). A listed file that is not in the corpus is skipped; the minimum
 # input count of run.sh catches that.
 (
   grep -v '^#' "$here/corpus.tsv" | grep -v '^$' | cut -f1 | while IFS= read -r name; do
