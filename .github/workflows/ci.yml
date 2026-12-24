@@ -1,7 +1,9 @@
 name: ci
 on:
-  pull_request: {}
-  push: { branches: [main] }
+  # main: the jobs a PR does not run, and `test` warms the cache that /ci restores.
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', 'LICENSE', 'NOTICE']
   workflow_dispatch: {}
   # From /ci (pr.yml): only `test` runs.
   workflow_call:
@@ -30,12 +32,10 @@ jobs:
   # of exif-rs) by git rev; a read-only GitHub App mints a read-only token that fetches
   # them while those repos are private, and it reaches the build only as a BuildKit secret. The
   # layers are saved to the Actions cache (one scope per job).
-  # Fork PRs get no secrets: on pull_request `test` skips on them; from /ci it runs without a
-  # token (the dependencies are public).
-  # A PR needs only `test`; arm64, parity, parity-ref and parity-arm64 run on main and on
-  # workflow_dispatch.
+  # Fork PRs get no secrets: `test` runs without a token (the dependencies are public).
+  # A PR needs only `test` (/ci); arm64, parity, parity-ref and parity-arm64 run on main and on
+  # workflow_dispatch. On a push to main `test` builds only the `deps` stage (cache warm-up).
   test:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -60,19 +60,19 @@ jobs:
         with:
           context: .
           file: .github/ci/Dockerfile
-          target: ci
+          target: ${{ github.event_name == 'push' && 'deps' || 'ci' }}
           push: false
           outputs: type=cacheonly
           cache-from: type=gha,scope=gainmap-rs-test
-          # Only main and dispatch runs export: a PR's cache is scoped to its ref, so no other PR
-          # could read it, and the export takes about two minutes. /ci (issue_comment) never exports.
+          # Only main and dispatch runs export, so /ci (issue_comment) restores the cache of main
+          # and never saves PR output.
           cache-to: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'type=gha,mode=max,scope=gainmap-rs-test' || '' }}
           secrets: |
             gh_token=${{ steps.app.outputs.token }}
 
   # The whole suite on a native aarch64 runner.
   arm64:
-    if: github.event_name != 'pull_request' && !inputs.ref
+    if: ${{ !inputs.ref }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
@@ -109,7 +109,7 @@ jobs:
   # compares them and runs the mutations. The report is the artifact parity-report; the job fails when
   # its status is not 0.
   parity:
-    if: github.event_name != 'pull_request' && !inputs.ref
+    if: ${{ !inputs.ref }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -154,7 +154,7 @@ jobs:
   # The x86_64 reference output of the oracle example on every 4th corpus file, for parity-arm64.
   # Only the checksums of the outputs are kept, so the artifact is small.
   parity-ref:
-    if: github.event_name != 'pull_request' && !inputs.ref
+    if: ${{ !inputs.ref }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -196,7 +196,7 @@ jobs:
   # The oracle example built natively on an aarch64 runner gives byte-identical output to the
   # x86_64 build of parity-ref on every 4th corpus file.
   parity-arm64:
-    if: github.event_name != 'pull_request' && !inputs.ref
+    if: ${{ !inputs.ref }}
     needs: parity-ref
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
