@@ -36,16 +36,28 @@ fn is_sof(marker: u8) -> bool {
     matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF)
 }
 
+/// The offset of the first 0xFF of `data`. It tests 32 bytes at a time, which the compiler turns
+/// into vector compares; `position` alone goes byte by byte.
+fn find_ff(data: &[u8]) -> Option<usize> {
+    let chunks = data.as_chunks::<32>().0;
+    let skip = chunks
+        .iter()
+        .position(|c| c.iter().fold(false, |found, &b| found | (b == 0xFF)))
+        .unwrap_or(chunks.len())
+        * 32;
+    data[skip..]
+        .iter()
+        .position(|&b| b == 0xFF)
+        .map(|i| skip + i)
+}
+
 /// Skips entropy-coded data from `pos` to the next marker that is not a stuffed byte, a restart
 /// marker or a fill byte; returns its offset.
 fn skip_entropy(data: &[u8], mut pos: usize, budget: &Budget<'_>) -> Result<usize, Error> {
     let mut ticks = 0usize;
     loop {
         let rest = data.get(pos..).ok_or(Error::Truncated)?;
-        pos += rest
-            .iter()
-            .position(|&b| b == 0xFF)
-            .ok_or(Error::Truncated)?;
+        pos += find_ff(rest).ok_or(Error::Truncated)?;
         ticks += 1;
         if ticks.is_multiple_of(1024) {
             budget.check_cancel()?;
@@ -148,6 +160,23 @@ pub(crate) fn scan(
         pos = body_end;
         if marker == 0xDA {
             pos = skip_entropy(data, pos, budget)?;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_ff;
+
+    #[test]
+    fn find_ff_is_position() {
+        for len in 0..100 {
+            let mut data = vec![0xFEu8; len];
+            assert_eq!(find_ff(&data), None);
+            for at in (0..len).rev() {
+                data[at] = 0xFF;
+                assert_eq!(find_ff(&data), Some(at), "len {len}");
+            }
         }
     }
 }
