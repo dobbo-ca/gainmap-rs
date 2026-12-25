@@ -13,8 +13,8 @@ never on a developer machine, and are never a dependency of the crate.
 All are built from source in `.github/ci/build-oracle-libs.sh`, each checked out by tag and by
 commit (the script fails if the tag points to another commit). The corpus is in docs/corpus.md.
 
-`.github/workflows/ci.yml` runs the parity on `main` and on `workflow_dispatch`, never on a pull
-request: job `parity` (all channels) and job `parity-arm64`. A crate is done when both are green.
+`.github/workflows/ci.yml` runs the parity on a `/ci` comment on a pull request and on
+`workflow_dispatch`: job `parity` (all channels) and job `parity-arm64`. A crate is done when both are green.
 
 ## The Rust side
 

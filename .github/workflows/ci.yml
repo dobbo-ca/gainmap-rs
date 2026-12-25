@@ -1,22 +1,14 @@
+# PR CI runs from a /ci comment (pr.yml); workflow_dispatch runs it by hand.
 name: ci
 on:
-  pull_request: {}
-  push: { branches: [main] }
   workflow_dispatch: {}
-  # From /ci (pr.yml): only `test` runs.
+  # From /ci (pr.yml).
   workflow_call:
     inputs:
       ref:
         description: PR head to test
         type: string
         required: true
-      fork:
-        description: fork PR, which gets no secrets
-        type: boolean
-        required: true
-    secrets:
-      CI_READ_APP_KEY:
-        required: false
 permissions:
   contents: read
 concurrency:
@@ -27,29 +19,16 @@ jobs:
   # The checks run inside .github/ci/Dockerfile, built with docker buildx on GitHub-hosted runners:
   # ubuntu-24.04 for x86_64 and ubuntu-24.04-arm (native, no emulator) for the arm64 jobs. The crate
   # depends on dobbo-ca/jpeg-rs, exif-rs, isobmff-rs, hevc-rs, av1-rs and deflate-rs (a dependency
-  # of exif-rs) by git rev; a read-only GitHub App mints a read-only token that fetches
-  # them while those repos are private, and it reaches the build only as a BuildKit secret. The
+  # of exif-rs) by git rev; those repos are public, so no job needs a secret. The
   # layers are saved to the Actions cache (one scope per job).
-  # Fork PRs get no secrets: on pull_request `test` skips on them; from /ci it runs without a
-  # token (the dependencies are public).
-  # A PR needs only `test`; arm64, parity, parity-ref and parity-arm64 run on main and on
-  # workflow_dispatch.
+  # Every job runs on /ci and on workflow_dispatch. A push to main only warms the cache
+  # (ci-cache.yml).
   test:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
-      - id: app
-        if: ${{ !inputs.fork }}
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_KEY }}
-          owner: dobbo-ca
-          repositories: jpeg-rs,exif-rs,isobmff-rs,deflate-rs,hevc-rs,av1-rs
-          permission-contents: read
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -64,28 +43,17 @@ jobs:
           push: false
           outputs: type=cacheonly
           cache-from: type=gha,scope=gainmap-rs-test
-          # Only main and dispatch runs export: a PR's cache is scoped to its ref, so no other PR
-          # could read it, and the export takes about two minutes. /ci (issue_comment) never exports.
-          cache-to: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'type=gha,mode=max,scope=gainmap-rs-test' || '' }}
-          secrets: |
-            gh_token=${{ steps.app.outputs.token }}
+          # A /ci run only reads: the default branch saves the cache (ci-cache.yml, or a
+          # workflow_dispatch run here).
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-test' || '' }}
 
   # The whole suite on a native aarch64 runner.
   arm64:
-    if: github.event_name != 'pull_request' && !inputs.ref
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { lfs: false }
-      - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_KEY }}
-          owner: dobbo-ca
-          repositories: jpeg-rs,exif-rs,isobmff-rs,deflate-rs,hevc-rs,av1-rs
-          permission-contents: read
+        with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -100,29 +68,18 @@ jobs:
           push: false
           outputs: type=cacheonly
           cache-from: type=gha,scope=gainmap-rs-arm64
-          cache-to: type=gha,mode=max,scope=gainmap-rs-arm64
-          secrets: |
-            gh_token=${{ steps.app.outputs.token }}
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-arm64' || '' }}
 
   # libultrahdr 2.0.2 + libjpeg-turbo 3.2.0, libavif 1.4.2 (with dav1d), libheif 1.23.7 (with libde265 1.0.15) and ExifTool 13.64 (the oracles) and
   # examples/oracle.rs read the same public corpus; tests/parity/run.sh
   # compares them and runs the mutations. The report is the artifact parity-report; the job fails when
   # its status is not 0.
   parity:
-    if: github.event_name != 'pull_request' && !inputs.ref
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { lfs: false }
-      - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_KEY }}
-          owner: dobbo-ca
-          repositories: jpeg-rs,exif-rs,isobmff-rs,deflate-rs,hevc-rs,av1-rs
-          permission-contents: read
+        with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -136,10 +93,11 @@ jobs:
           target: parity-report
           push: false
           outputs: type=local,dest=parity-out
-          cache-from: type=gha,scope=gainmap-rs-parity
-          cache-to: type=gha,mode=max,scope=gainmap-rs-parity
-          secrets: |
-            gh_token=${{ steps.app.outputs.token }}
+          cache-from: |
+            type=gha,scope=gainmap-rs-parity
+            type=gha,scope=gainmap-rs-test
+            type=gha,scope=gainmap-rs-corpus
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-parity' || '' }}
       - if: always()
         run: cat parity-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
       - if: always()
@@ -154,20 +112,11 @@ jobs:
   # The x86_64 reference output of the oracle example on every 4th corpus file, for parity-arm64.
   # Only the checksums of the outputs are kept, so the artifact is small.
   parity-ref:
-    if: github.event_name != 'pull_request' && !inputs.ref
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { lfs: false }
-      - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_KEY }}
-          owner: dobbo-ca
-          repositories: jpeg-rs,exif-rs,isobmff-rs,deflate-rs,hevc-rs,av1-rs
-          permission-contents: read
+        with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -181,10 +130,11 @@ jobs:
           target: x86-ref-out
           push: false
           outputs: type=local,dest=parity-ref
-          cache-from: type=gha,scope=gainmap-rs-parity-ref
-          cache-to: type=gha,mode=max,scope=gainmap-rs-parity-ref
-          secrets: |
-            gh_token=${{ steps.app.outputs.token }}
+          cache-from: |
+            type=gha,scope=gainmap-rs-parity-ref
+            type=gha,scope=gainmap-rs-test
+            type=gha,scope=gainmap-rs-corpus
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-parity-ref' || '' }}
       # A tar file: upload-artifact refuses file names with some characters (such as `:`).
       - run: tar -C parity-ref -cf parity-ref.tar .
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -196,26 +146,17 @@ jobs:
   # The oracle example built natively on an aarch64 runner gives byte-identical output to the
   # x86_64 build of parity-ref on every 4th corpus file.
   parity-arm64:
-    if: github.event_name != 'pull_request' && !inputs.ref
     needs: parity-ref
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { lfs: false }
+        with: { lfs: false, ref: '${{ inputs.ref }}', persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: parity-ref-x86
           path: ${{ runner.temp }}/x86ref-tar
       - run: mkdir -p "$RUNNER_TEMP/x86ref" && tar -C "$RUNNER_TEMP/x86ref" -xf "$RUNNER_TEMP/x86ref-tar/parity-ref.tar"
-      - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          app-id: ${{ vars.CI_READ_APP_ID }}
-          private-key: ${{ secrets.CI_READ_APP_KEY }}
-          owner: dobbo-ca
-          repositories: jpeg-rs,exif-rs,isobmff-rs,deflate-rs,hevc-rs,av1-rs
-          permission-contents: read
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
         with:
           driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -230,7 +171,7 @@ jobs:
           build-contexts: x86ref=${{ runner.temp }}/x86ref
           push: false
           outputs: type=cacheonly
-          cache-from: type=gha,scope=gainmap-rs-parity-arm64
-          cache-to: type=gha,mode=max,scope=gainmap-rs-parity-arm64
-          secrets: |
-            gh_token=${{ steps.app.outputs.token }}
+          cache-from: |
+            type=gha,scope=gainmap-rs-parity-arm64
+            type=gha,scope=gainmap-rs-arm64
+          cache-to: ${{ github.event_name == 'workflow_dispatch' && 'type=gha,mode=max,scope=gainmap-rs-parity-arm64' || '' }}
