@@ -182,3 +182,22 @@ fn gamma_must_be_positive() {
         );
     }
 }
+
+#[test]
+fn base_rendition_is_hdr_must_be_a_boolean() {
+    let mut x = parse(&gm_xmp("2", "2.5"));
+    for bad in ["banana", "1", "", "Tru"] {
+        x.base_rendition_is_hdr = Some(bad.to_string());
+        assert_eq!(
+            Metadata::from_xmp(&x, &limits()),
+            Err(Error::Malformed("xmp-bad-boolean")),
+            "{bad:?}"
+        );
+    }
+    x.base_rendition_is_hdr = Some(" false ".to_string());
+    assert!(
+        !Metadata::from_xmp(&x, &limits())
+            .unwrap()
+            .backward_direction
+    );
+}

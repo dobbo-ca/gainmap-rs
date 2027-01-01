@@ -92,7 +92,7 @@ When a gain-map image is found but its metadata is missing or invalid, `read` st
 `Some(GainMap)` with `metadata: None` and the reasons in `issues`. A bad XMP packet is the issue
 `xmp-malformed`, not an error. The issue tokens are stable: `iso-minimum-version`,
 `iso-truncated`, `iso-zero-denominator`, `iso-gamma-zero`, `xmp-missing-gainmapmax`, `xmp-missing-hdrcapacitymax`,
-`xmp-bad-count`, `xmp-bad-number`, `xmp-gamma-zero`, `xmp-malformed`, `mpf-malformed`, `tmap-version`,
+`xmp-bad-count`, `xmp-bad-number`, `xmp-gamma-zero`, `xmp-bad-boolean`, `xmp-malformed`, `mpf-malformed`, `tmap-version`,
 `tmap-not-preferred`, `tmap-too-large`, `tmap-unreadable`, `xmp-unreadable`, `gainmap-image-unreadable`, `metadata-missing`. Only a limit,
 an allocation failure or the cancel flag ends `read` early.
 

@@ -185,7 +185,8 @@ impl Metadata {
     ///
     /// [`Error::Malformed`] with the token `xmp-missing-gainmapmax`,
     /// `xmp-missing-hdrcapacitymax`, `xmp-bad-count` (a sequence of 2 or more than 3 values),
-    /// `xmp-bad-number` or `xmp-gamma-zero` (a gamma that is not greater than 0).
+    /// `xmp-bad-number`, `xmp-gamma-zero` (a gamma that is not greater than 0) or
+    /// `xmp-bad-boolean` (a `BaseRenditionIsHDR` that is neither True nor False).
     pub fn from_xmp(xmp: &HdrgmXmp, _limits: &Limits) -> Result<Metadata, Error> {
         if xmp.gain_map_max.is_empty() {
             return Err(Error::Malformed("xmp-missing-gainmapmax"));
@@ -208,10 +209,12 @@ impl Metadata {
             None => 0.0,
         };
         let capacity_max = num(capacity_max)?;
-        let backward_direction = xmp
-            .base_rendition_is_hdr
-            .as_deref()
-            .is_some_and(|s| s.trim_ascii().eq_ignore_ascii_case("true"));
+        let backward_direction = match xmp.base_rendition_is_hdr.as_deref().map(str::trim_ascii) {
+            None => false,
+            Some(s) if s.eq_ignore_ascii_case("false") => false,
+            Some(s) if s.eq_ignore_ascii_case("true") => true,
+            Some(_) => return Err(Error::Malformed("xmp-bad-boolean")),
+        };
         // `OffsetSDR` and `HDRCapacityMin` describe the SDR rendition, `OffsetHDR` and
         // `HDRCapacityMax` the HDR one. When the base is the HDR rendition the two swap roles.
         let (base_offset, alternate_offset, base_hdr_headroom, alternate_hdr_headroom) =
