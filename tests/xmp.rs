@@ -201,3 +201,14 @@ fn base_rendition_is_hdr_must_be_a_boolean() {
             .backward_direction
     );
 }
+
+#[test]
+fn hdr_capacity_max_must_exceed_min() {
+    for max in ["0", "-1"] {
+        assert_eq!(
+            Metadata::from_xmp(&parse(&gm_xmp("2", max)), &limits()),
+            Err(Error::Malformed("xmp-bad-capacity")),
+            "{max}"
+        );
+    }
+}

@@ -185,8 +185,9 @@ impl Metadata {
     ///
     /// [`Error::Malformed`] with the token `xmp-missing-gainmapmax`,
     /// `xmp-missing-hdrcapacitymax`, `xmp-bad-count` (a sequence of 2 or more than 3 values),
-    /// `xmp-bad-number`, `xmp-gamma-zero` (a gamma that is not greater than 0) or
-    /// `xmp-bad-boolean` (a `BaseRenditionIsHDR` that is neither True nor False).
+    /// `xmp-bad-number`, `xmp-gamma-zero` (a gamma that is not greater than 0),
+    /// `xmp-bad-boolean` (a `BaseRenditionIsHDR` that is neither True nor False) or
+    /// `xmp-bad-capacity` (`HDRCapacityMax` not greater than `HDRCapacityMin`).
     pub fn from_xmp(xmp: &HdrgmXmp, _limits: &Limits) -> Result<Metadata, Error> {
         if xmp.gain_map_max.is_empty() {
             return Err(Error::Malformed("xmp-missing-gainmapmax"));
@@ -209,6 +210,10 @@ impl Metadata {
             None => 0.0,
         };
         let capacity_max = num(capacity_max)?;
+        // The weight of the gain map divides by the difference.
+        if capacity_max <= capacity_min {
+            return Err(Error::Malformed("xmp-bad-capacity"));
+        }
         let backward_direction = match xmp.base_rendition_is_hdr.as_deref().map(str::trim_ascii) {
             None => false,
             Some(s) if s.eq_ignore_ascii_case("false") => false,
