@@ -184,8 +184,8 @@ impl Metadata {
     /// # Errors
     ///
     /// [`Error::Malformed`] with the token `xmp-missing-gainmapmax`,
-    /// `xmp-missing-hdrcapacitymax`, `xmp-bad-count` (a sequence of 2 or more than 3 values) or
-    /// `xmp-bad-number`.
+    /// `xmp-missing-hdrcapacitymax`, `xmp-bad-count` (a sequence of 2 or more than 3 values),
+    /// `xmp-bad-number` or `xmp-gamma-zero` (a gamma that is not greater than 0).
     pub fn from_xmp(xmp: &HdrgmXmp, _limits: &Limits) -> Result<Metadata, Error> {
         if xmp.gain_map_max.is_empty() {
             return Err(Error::Malformed("xmp-missing-gainmapmax"));
@@ -197,6 +197,10 @@ impl Metadata {
         let (gain_map_max, a) = channels(&xmp.gain_map_max, 0.0)?;
         let (gain_map_min, b) = channels(&xmp.gain_map_min, 0.0)?;
         let (gamma, c) = channels(&xmp.gamma, 1.0)?;
+        // The decode divides by gamma; the parsed value also covers an underflow to 0.
+        if gamma.iter().any(|&g| g <= 0.0) {
+            return Err(Error::Malformed("xmp-gamma-zero"));
+        }
         let (base_offset, d) = channels(&xmp.offset_sdr, 1.0 / 64.0)?;
         let (alternate_offset, e) = channels(&xmp.offset_hdr, 1.0 / 64.0)?;
         let capacity_min = match xmp.hdr_capacity_min.as_deref() {

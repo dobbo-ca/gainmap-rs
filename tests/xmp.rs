@@ -169,3 +169,16 @@ fn base_rendition_is_hdr_swaps_the_sdr_and_hdr_values() {
     assert_eq!((m.base_offset, m.alternate_offset), ([0.05; 3], [0.01; 3]));
     assert_eq!((m.base_hdr_headroom, m.alternate_hdr_headroom), (3.0, 0.5));
 }
+
+#[test]
+fn gamma_must_be_positive() {
+    for bad in ["0", "-1", "1e-60"] {
+        let mut x = parse(&gm_xmp("2", "2.5"));
+        x.gamma = strings(&["1", bad, "1"]);
+        assert_eq!(
+            Metadata::from_xmp(&x, &limits()),
+            Err(Error::Malformed("xmp-gamma-zero")),
+            "{bad}"
+        );
+    }
+}
