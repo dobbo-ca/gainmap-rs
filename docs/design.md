@@ -84,7 +84,7 @@ The base or the gain map may also be a `grid` (the codec is that of its first ti
 
 `GainMap::iso`, `xmp` and `apple` keep what was stored, whatever was used. `Kind` is `UltraHdr`
 when the primary or the gain-map XMP has `hdrgm`, else `Iso` when there is an ISO payload (or a
-`tmap` item), else `Apple`.
+`tmap` item), else `Apple`. In HEIF and AVIF a `tmap` gain map is always `Iso`.
 
 ## Never drop the gain map
 
