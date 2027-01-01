@@ -272,3 +272,150 @@ fn heic_iden_base_is_decoded_as_its_input() {
     assert_eq!(e.class(), "hevc");
     assert!(!format!("{e:?}").contains("not HEVC"), "{e:?}");
 }
+
+#[cfg(feature = "avif")]
+#[derive(Default)]
+struct Bits(Vec<u8>, usize);
+
+#[cfg(feature = "avif")]
+impl Bits {
+    fn put(&mut self, n: u32, v: u64) {
+        for i in (0..n).rev() {
+            if self.1.is_multiple_of(8) {
+                self.0.push(0);
+            }
+            *self.0.last_mut().unwrap() |= (((v >> i) & 1) as u8) << (7 - self.1 % 8);
+            self.1 += 1;
+        }
+    }
+}
+
+/// One AV1 temporal unit, 16 x 16, two spatial layers with one key frame each: operating point 0
+/// is both layers (the output is layer 1), operating point 1 is layer 0 only.
+#[cfg(feature = "avif")]
+fn two_layers() -> Vec<u8> {
+    let mut s = Bits::default();
+    for (n, v) in [
+        (3, 0), // profile
+        (1, 0), // still picture
+        (1, 0), // reduced header
+        (1, 0), // timing info
+        (1, 0), // display delay
+        (5, 1), // two operating points
+        (12, 0x301),
+        (5, 4),
+        (12, 0x101),
+        (5, 4),
+        (4, 3), // 16 x 16
+        (4, 3),
+        (4, 15),
+        (4, 15),
+        (4, 0), // frame ids, sb128, filter intra, intra edge
+        (4, 0), // inter tools
+        (1, 0), // order hint
+        (1, 0), // screen content choose, force
+        (1, 0),
+        (3, 0), // superres, cdef, restoration
+        (6, 0), // 8-bit 4:2:0
+        (1, 0), // film grain
+        (1, 1), // trailing bit
+    ] {
+        s.put(n, v);
+    }
+    let frame = |layer: u8, tile: &[u8]| {
+        let mut f = Bits::default();
+        for (n, v) in [
+            (1, 0), // show_existing_frame
+            (2, 0), // KEY_FRAME
+            (1, 1), // show_frame
+            (3, 0), // cdf update, size override, render size
+            (1, 1), // end update
+            (1, 1), // tiles
+            (8, 100),
+            (6, 0), // quantizer deltas, segmentation, delta q
+            (12, 0),
+            (5, 0), // loop filter, tx mode, tx set
+            (1, 0),
+        ] {
+            f.put(n, v);
+        }
+        f.0.extend_from_slice(tile);
+        let mut o = vec![(6 << 3) | 4 | 2, layer << 3, f.0.len() as u8];
+        o.extend(f.0);
+        o
+    };
+    let mut v = vec![2 << 3 | 2, 0, 1 << 3 | 2, s.0.len() as u8];
+    v.extend(s.0);
+    v.extend(frame(0, &[1, 2, 3, 4]));
+    v.extend(frame(1, &[0x55; 16]));
+    v
+}
+
+/// The luma of an `av01` item of [`two_layers`] with the property `extra`.
+#[cfg(feature = "avif")]
+fn layered_luma(extra: Option<Vec<u8>>) -> Result<Vec<u8>, Error> {
+    let mut s = Heif::new(b"avif");
+    let size = s.prop(ispe(16, 16));
+    let cfg = s.prop(bx(b"av1C", &[0x81, 0, 0x0c, 0]));
+    let mut a = vec![size, cfg];
+    a.extend(extra.map(|p| s.prop(p)));
+    s.item(1, b"av01", &two_layers(), &a);
+    let data = s.build();
+    let img = gainmap::read(&data, &limits(), &no_cancel()).unwrap();
+    let d = gainmap::decode(&data, &img, &limits(), &no_cancel())?;
+    let gainmap::Picture::Planes(p) = d.base else {
+        panic!("not planes")
+    };
+    let gainmap::Samples::U8(v) = &p.planes[0].samples else {
+        panic!("not 8-bit")
+    };
+    Ok(v.clone())
+}
+
+#[cfg(feature = "avif")]
+#[test]
+fn a1op_and_lsel_of_an_av1_item_are_honoured() {
+    let a1op = |op| Some(bx(b"a1op", &[op]));
+    let lsel = |id: u16| Some(bx(b"lsel", &id.to_be_bytes()));
+    let layer1 = layered_luma(None).unwrap();
+    let layer0 = layered_luma(a1op(1)).unwrap();
+    assert_ne!(layer0, layer1);
+    assert_eq!(layered_luma(a1op(0)).unwrap(), layer1);
+    assert_eq!(layered_luma(lsel(1)).unwrap(), layer1);
+    assert_eq!(layered_luma(lsel(0xFFFF)).unwrap(), layer1);
+    // The codec outputs the highest layer only.
+    assert_eq!(layered_luma(lsel(0)), Err(Error::Unsupported("av1-layer")));
+}
+
+/// One `Options` value covers all tiles of a grid, and the layer of a tile cannot be checked in
+/// the assembled picture.
+#[cfg(feature = "avif")]
+#[test]
+fn a1op_and_lsel_of_grid_tiles() {
+    let grid = |first: Option<Vec<u8>>, second: Option<Vec<u8>>| {
+        let mut s = Heif::new(b"avif");
+        s.primary = 5;
+        let size = s.prop(ispe(128, 48));
+        let tile = s.prop(ispe(64, 48));
+        let cfg = s.prop(av1c());
+        for (id, extra) in [(1, first), (2, second)] {
+            let mut a = vec![tile, cfg];
+            a.extend(extra.map(|p| s.prop(p)));
+            s.item(id, b"av01", &[1; 4], &a);
+        }
+        s.item(5, b"grid", &[0, 0, 0, 1, 0, 128, 0, 48], &[size]);
+        s.link(b"dimg", 5, &[1, 2]);
+        let data = s.build();
+        let img = gainmap::read(&data, &limits(), &no_cancel()).unwrap();
+        gainmap::decode(&data, &img, &limits(), &no_cancel()).unwrap_err()
+    };
+    let a1op = |op| Some(bx(b"a1op", &[op]));
+    let lsel = |id: u16| Some(bx(b"lsel", &id.to_be_bytes()));
+    let refused = Error::Unsupported("av1-layer");
+    assert_eq!(grid(a1op(1), None), refused);
+    assert_eq!(grid(None, a1op(1)), refused);
+    assert_eq!(grid(None, lsel(0)), refused);
+    // All tiles agree: the codec runs (and refuses the stub stream).
+    assert_eq!(grid(a1op(1), a1op(1)).class(), "av1");
+    assert_eq!(grid(a1op(0), lsel(0xFFFF)).class(), "av1");
+}

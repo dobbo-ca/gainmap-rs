@@ -114,3 +114,30 @@ fn apply_transforms_reaches_the_codec() {
     let e = gainmap::decode_with(&data, &img, &on, &limits(), &no_cancel()).unwrap_err();
     assert_eq!(e.class(), "hevc");
 }
+
+/// A grid that names one tile in every cell, and many references to that tile: the tile is
+/// looked at once, not once per cell (each look walks every reference to it).
+#[cfg(feature = "avif")]
+#[test]
+fn a_repeated_grid_tile_is_looked_at_once() {
+    let mut s = Heif::new(b"avif");
+    let size = s.prop(ispe(1, 1));
+    let cfg = s.prop(av1c());
+    s.item(1, b"grid", &[0, 0, 254, 255, 0, 1, 0, 1], &[size]);
+    s.item(2, b"av01", &[1; 4], &[size, cfg]);
+    s.xmp_item(3, "<x/>");
+    s.link(b"dimg", 1, &vec![2; 255 * 256]);
+    for _ in 0..8000 {
+        s.link(b"cdsc", 3, &[2]);
+    }
+    let data = s.build();
+    let img = gainmap::read(&data, &limits(), &no_cancel()).unwrap();
+    let on = DecodeOptions {
+        apply_transforms: true,
+    };
+    let t = std::time::Instant::now();
+    let e = gainmap::decode_with(&data, &img, &on, &limits(), &no_cancel()).unwrap_err();
+    let time = t.elapsed();
+    assert_eq!(e.class(), "av1");
+    assert!(time < std::time::Duration::from_secs(5), "{time:?}");
+}

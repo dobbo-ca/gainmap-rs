@@ -84,7 +84,7 @@ The base or the gain map may also be a `grid` (the codec is that of its first ti
 
 `GainMap::iso`, `xmp` and `apple` keep what was stored, whatever was used. `Kind` is `UltraHdr`
 when the primary or the gain-map XMP has `hdrgm`, else `Iso` when there is an ISO payload (or a
-`tmap` item), else `Apple`.
+`tmap` item), else `Apple`. In HEIF and AVIF a `tmap` gain map is always `Iso`.
 
 ## Never drop the gain map
 
@@ -92,7 +92,7 @@ When a gain-map image is found but its metadata is missing or invalid, `read` st
 `Some(GainMap)` with `metadata: None` and the reasons in `issues`. A bad XMP packet is the issue
 `xmp-malformed`, not an error. The issue tokens are stable: `iso-minimum-version`,
 `iso-truncated`, `iso-zero-denominator`, `iso-gamma-zero`, `xmp-missing-gainmapmax`, `xmp-missing-hdrcapacitymax`,
-`xmp-bad-count`, `xmp-bad-number`, `xmp-malformed`, `mpf-malformed`, `tmap-version`,
+`xmp-bad-count`, `xmp-bad-number`, `xmp-gamma-zero`, `xmp-bad-boolean`, `xmp-bad-capacity`, `xmp-malformed`, `mpf-malformed`, `tmap-version`,
 `tmap-not-preferred`, `tmap-too-large`, `tmap-unreadable`, `xmp-unreadable`, `gainmap-image-unreadable`, `metadata-missing`. Only a limit,
 an allocation failure or the cancel flag ends `read` early.
 
@@ -112,6 +112,10 @@ an allocation failure or the cancel flag ends `read` early.
   messages, AV1 metadata OBUs), raw. Nothing is dropped by `decode` (metadata rule: keep) except
   the SEI past the 1 MiB `hevc` keeps per picture; `decode` has no
   options parameter, so there is no way to drop the metadata yet.
+
+An AV1 item is decoded at its `a1op` operating point. An `lsel` layer other than the one `av1-rs`
+outputs (the highest it decodes), a grid tile with an `lsel` layer, and grid tiles with different
+operating points are `Unsupported("av1-layer")`.
 
 Budget: the base stays charged while the gain map decodes, so the gain map gets the rest of
 `max_alloc`. Each codec call gets `remaining()` as its own `max_alloc` (av1-rs counts

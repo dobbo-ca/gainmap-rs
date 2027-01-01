@@ -55,8 +55,11 @@ pub(crate) fn inner_chain(
     if matches!(cur.kind, isobmff::ImageKind::Identity { .. }) {
         return Err(Error::Unsupported("heif-identity-depth"));
     }
-    if let isobmff::ImageKind::Grid(g) = &cur.kind {
-        // `decode` counted the tiles with `check_ids` before this runs.
+    if let isobmff::ImageKind::Grid(mut g) = cur.kind {
+        // `decode` counted the tiles with `check_ids` before this runs. A grid can name one tile
+        // in many cells and `Heif::image` walks every reference to it, so look at each once.
+        g.tiles.sort_unstable();
+        g.tiles.dedup();
         for tile in &g.tiles {
             budget.check_cancel()?;
             if !heif.image(*tile)?.transforms.is_empty() {

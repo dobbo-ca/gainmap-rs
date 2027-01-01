@@ -290,3 +290,36 @@ fn identity_gain_map_takes_the_codec_of_its_input() {
     assert_eq!((g.image.width, g.image.height), (32, 24));
     assert!(g.issues.is_empty(), "{:?}", g.issues);
 }
+
+/// [`avif_tmap`] with an XMP item on the gain-map image.
+fn tmap_with_gain_map_xmp(tmap_version: u8, xml: &str) -> Vec<u8> {
+    let mut s = Heif::new(b"avif");
+    let size = s.prop(ispe(64, 48));
+    let cfg = s.prop(av1c());
+    s.item(1, b"av01", &[1; 4], &[size, cfg]);
+    s.item(2, b"av01", &[2; 4], &[size, cfg]);
+    s.item(3, b"tmap", &tmap_payload(tmap_version), &[]);
+    s.xmp_item(4, xml);
+    s.link(b"dimg", 3, &[1, 2]);
+    s.link(b"cdsc", 4, &[2]);
+    s.group(b"altr", 100, &[3, 1]);
+    s.build()
+}
+
+#[test]
+fn tmap_gain_map_xmp_is_read() {
+    let apple = read(&tmap_with_gain_map_xmp(0, &apple_xmp()))
+        .unwrap()
+        .gain_map
+        .unwrap();
+    assert_eq!(apple.apple.unwrap().headroom.as_deref(), Some("4.5"));
+    assert_eq!(apple.kind, Kind::Iso);
+    // An unknown tmap version: the hdrgm XMP is the fallback.
+    let hdrgm = read(&tmap_with_gain_map_xmp(1, &gm_xmp("2", "2.5")))
+        .unwrap()
+        .gain_map
+        .unwrap();
+    assert!(hdrgm.xmp.is_some());
+    assert_eq!(hdrgm.metadata.unwrap().gain_map_max, [2.0; 3]);
+    assert_eq!(hdrgm.issues, vec!["tmap-version"]);
+}

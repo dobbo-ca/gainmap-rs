@@ -542,9 +542,12 @@ fn read_gain_map(
     budget: &Budget<'_>,
 ) -> Result<GainMap, Error> {
     let mut issues: Vec<&'static str> = Vec::new();
-    let image = match checked_image(heif, gm.image, limits, budget)
-        .and_then(|i| coded(heif, &i, limits, budget))
-    {
+    // A `tmap` gain map lists no XMP itself; the gain-map image does.
+    let mut gm_xmp = gm.xmp.first().copied();
+    let image = match checked_image(heif, gm.image, limits, budget).and_then(|i| {
+        gm_xmp = gm_xmp.or(i.xmp.first().copied());
+        coded(heif, &i, limits, budget)
+    }) {
         Ok(c) => c,
         Err(e) if fatal(&e) => return Err(e),
         Err(_) => {
@@ -594,7 +597,7 @@ fn read_gain_map(
         }
     }
 
-    let parsed = xmp_item(data, heif, gm.xmp.first(), limits, budget, &mut issues)?;
+    let parsed = xmp_item(data, heif, gm_xmp.as_ref(), limits, budget, &mut issues)?;
     let (hdrgm, apple) = match &parsed {
         Some(p) => (
             xmp::hdrgm_from_xmp(&p.xmp, budget)?,

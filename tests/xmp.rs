@@ -169,3 +169,46 @@ fn base_rendition_is_hdr_swaps_the_sdr_and_hdr_values() {
     assert_eq!((m.base_offset, m.alternate_offset), ([0.05; 3], [0.01; 3]));
     assert_eq!((m.base_hdr_headroom, m.alternate_hdr_headroom), (3.0, 0.5));
 }
+
+#[test]
+fn gamma_must_be_positive() {
+    for bad in ["0", "-1", "1e-60"] {
+        let mut x = parse(&gm_xmp("2", "2.5"));
+        x.gamma = strings(&["1", bad, "1"]);
+        assert_eq!(
+            Metadata::from_xmp(&x, &limits()),
+            Err(Error::Malformed("xmp-gamma-zero")),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn base_rendition_is_hdr_must_be_a_boolean() {
+    let mut x = parse(&gm_xmp("2", "2.5"));
+    for bad in ["banana", "1", "", "Tru"] {
+        x.base_rendition_is_hdr = Some(bad.to_string());
+        assert_eq!(
+            Metadata::from_xmp(&x, &limits()),
+            Err(Error::Malformed("xmp-bad-boolean")),
+            "{bad:?}"
+        );
+    }
+    x.base_rendition_is_hdr = Some(" false ".to_string());
+    assert!(
+        !Metadata::from_xmp(&x, &limits())
+            .unwrap()
+            .backward_direction
+    );
+}
+
+#[test]
+fn hdr_capacity_max_must_exceed_min() {
+    for max in ["0", "-1"] {
+        assert_eq!(
+            Metadata::from_xmp(&parse(&gm_xmp("2", max)), &limits()),
+            Err(Error::Malformed("xmp-bad-capacity")),
+            "{max}"
+        );
+    }
+}
