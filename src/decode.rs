@@ -59,9 +59,8 @@ pub struct DecodeOptions {
 /// [`Error::Truncated`] when the range is not inside `data`; [`Error::LimitExceeded`] for
 /// `max_alloc`, `max_pixels` and `max_images` (`Limit::Images`; the `hevc` and `av1` limit errors
 /// map to the first two); [`Error::Unsupported`] (`"heif-identity-depth"`) for an `iden` chain
-/// deeper than 8; [`Error::Unsupported`] (`"av1-layer"`) for an AV1 item whose `lsel` layer is
-/// not the one decoded, or a grid whose tiles select a layer or differ in `a1op` (the `a1op`
-/// operating point is otherwise the one decoded); [`Error::Malformed`] (`"planes"`, `"av1-chroma"`) when a codec returns planes
+/// deeper than 8;
+/// [`Error::Malformed`] (`"planes"`, `"av1-chroma"`) when a codec returns planes
 /// that do not fit their chroma format; [`Error::OutOfMemory`]; [`Error::Cancelled`] (checked between the two decodes and by the
 /// codec inside each); [`Error::Heif`], [`Error::Jpeg`], [`Error::Hevc`] and [`Error::Av1`] for
 /// the other errors. `data` must be the input that [`read`](crate::read) got.
@@ -351,11 +350,6 @@ fn av1_planes(
     limits: &Limits,
     budget: &Budget<'_>,
 ) -> Result<Planes, Error> {
-    let (operating_point, layer_id) = av1_layer(heif, id, budget)?;
-    let options = av1::Options {
-        operating_point: usize::from(operating_point),
-        ..av1::Options::default()
-    };
     // `av1` books the metadata it keeps in its ledger (all decoders of the call), so `max_alloc`
     // is the whole peak.
     let nested = av1::Limits {
@@ -364,11 +358,14 @@ fn av1_planes(
         max_pixels: codec_pixels(limits),
         ..av1::Limits::default()
     };
-    let frame = av1::decode_avif_item(heif, data, id, &options, &nested, budget.cancel())?;
-    // `av1` outputs the highest spatial layer it decoded; another `lsel` layer is not selected.
-    if layer_id != ALL_LAYERS && layer_id != u16::from(frame.spatial_id) {
-        return Err(Error::Unsupported("av1-layer"));
-    }
+    let frame = av1::decode_avif_item(
+        heif,
+        data,
+        id,
+        &av1::Options::default(),
+        &nested,
+        budget.cancel(),
+    )?;
     let mut held = frame
         .metadata
         .len()
@@ -421,59 +418,6 @@ fn av1_planes(
         })
         .collect();
     finish(planes, chroma, item, cicp, metadata)
-}
-
-/// The `lsel` `layer_id` that selects no single layer.
-#[cfg(feature = "avif")]
-const ALL_LAYERS: u16 = 0xFFFF;
-
-/// The `a1op` operating point (0 without one) and the `lsel` layer ([`ALL_LAYERS`] without one)
-/// of the coded or grid item `id`, which `av1` does not read. The tiles of a grid share one
-/// operating point, and a tile's layer cannot be checked in the assembled picture, so tiles that
-/// disagree or select a layer are `Unsupported("av1-layer")`.
-#[cfg(feature = "avif")]
-fn av1_layer(heif: &isobmff::Heif, id: u32, budget: &Budget<'_>) -> Result<(u8, u16), Error> {
-    if heif.item(id).is_none_or(|it| it.item_type.0 != *b"grid") {
-        return Ok(item_layer(heif, id));
-    }
-    let mut tiles: Vec<u32> = heif
-        .references
-        .iter()
-        .filter(|r| r.from == id && r.kind.0 == *b"dimg")
-        .flat_map(|r| r.to.iter().copied())
-        .collect();
-    tiles.sort_unstable();
-    tiles.dedup();
-    let mut common = None;
-    for tile in tiles {
-        budget.check_cancel()?;
-        let (op, layer) = item_layer(heif, tile);
-        if layer != ALL_LAYERS || *common.get_or_insert(op) != op {
-            return Err(Error::Unsupported("av1-layer"));
-        }
-    }
-    Ok((common.unwrap_or(0), ALL_LAYERS))
-}
-
-/// [`av1_layer`] for one item. The first property of a type wins, as in `Heif::image`.
-#[cfg(feature = "avif")]
-fn item_layer(heif: &isobmff::Heif, id: u32) -> (u8, u16) {
-    let (mut op, mut layer) = (None, None);
-    for a in heif.item(id).iter().flat_map(|it| &it.associations) {
-        let property = usize::from(a.index)
-            .checked_sub(1)
-            .and_then(|i| heif.properties.get(i));
-        match property.map(|p| &p.value) {
-            Some(isobmff::PropValue::A1op { op_index }) => {
-                op.get_or_insert(*op_index);
-            }
-            Some(isobmff::PropValue::Lsel { layer_id }) => {
-                layer.get_or_insert(*layer_id);
-            }
-            _ => {}
-        }
-    }
-    (op.unwrap_or(0), layer.unwrap_or(ALL_LAYERS))
 }
 
 /// The bytes of the transforms and colours that `finish` moves into the planes.

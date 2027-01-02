@@ -20,13 +20,13 @@ avif = ["dep:av1"]
 # Baseline and progressive JPEG decode of the SDR base and the gain-map image (docs/dependencies.md).
 jpeg = { git = "https://github.com/dobbo-ca/jpeg-rs", rev = "5744acea0b986580d1f6b8306e11cdc1161abe05" }
 # XMP packet parse (hdrgm, GContainer, Apple HDRGainMap properties).
-exif = { git = "https://github.com/dobbo-ca/exif-rs", rev = "450c284659ee0cf6dfc91cf69aabfbc89c836781" }
+exif = { git = "https://github.com/dobbo-ca/exif-rs", rev = "b4713c050872d6c3f07b72b84cb6cf0e053c13cd" }
 # HEIF / AVIF boxes: items, iref, entity groups, auxC, item data.
-isobmff = { git = "https://github.com/dobbo-ca/isobmff-rs", rev = "439720afc00ff988ff8e25fe3b2f932b09e809e2" }
+isobmff = { git = "https://github.com/dobbo-ca/isobmff-rs", rev = "3234df9063cacce1d728731a526167957c205960" }
 # HEVC and AV1 decode of image items. Both use the isobmff rev above, so `&isobmff::Heif` is one
 # type in all three crates: bump the three pins together.
-hevc = { git = "https://github.com/dobbo-ca/hevc-rs", rev = "dc3aec975bac441183173870ce3c6a496100eb50", optional = true }
-av1 = { git = "https://github.com/dobbo-ca/av1-rs", rev = "5b0f0d1f5d19460804b2c95b70a03572efa45e49", optional = true }
+hevc = { git = "https://github.com/dobbo-ca/hevc-rs", rev = "500f1debe2841858b733282cd2236e73b0325cc7", optional = true }
+av1 = { git = "https://github.com/dobbo-ca/av1-rs", rev = "7f2764c4f52f92f79be78da1b7d40e83ae83a0f4", optional = true }
 
 [profile.release]
 codegen-units = 1

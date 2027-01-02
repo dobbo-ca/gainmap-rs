@@ -10,8 +10,8 @@ checksum = "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed"
 
 [[package]]
 name = "av1"
-version = "0.1.0"
-source = "git+https://github.com/dobbo-ca/av1-rs?rev=5b0f0d1f5d19460804b2c95b70a03572efa45e49#5b0f0d1f5d19460804b2c95b70a03572efa45e49"
+version = "0.4.0"
+source = "git+https://github.com/dobbo-ca/av1-rs?rev=7f2764c4f52f92f79be78da1b7d40e83ae83a0f4#7f2764c4f52f92f79be78da1b7d40e83ae83a0f4"
 dependencies = [
  "isobmff",
 ]
@@ -61,8 +61,8 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
 name = "deflate"
-version = "0.1.0"
-source = "git+https://github.com/dobbo-ca/deflate-rs?rev=211232f521f4378efd74f224df2fc05213cec94a#211232f521f4378efd74f224df2fc05213cec94a"
+version = "0.2.0"
+source = "git+https://github.com/dobbo-ca/deflate-rs?rev=f18e5ab07997522a8e77b7e275de79e57e76f77a#f18e5ab07997522a8e77b7e275de79e57e76f77a"
 
 [[package]]
 name = "either"
@@ -73,9 +73,10 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 [[package]]
 name = "exif"
 version = "0.1.0"
-source = "git+https://github.com/dobbo-ca/exif-rs?rev=450c284659ee0cf6dfc91cf69aabfbc89c836781#450c284659ee0cf6dfc91cf69aabfbc89c836781"
+source = "git+https://github.com/dobbo-ca/exif-rs?rev=b4713c050872d6c3f07b72b84cb6cf0e053c13cd#b4713c050872d6c3f07b72b84cb6cf0e053c13cd"
 dependencies = [
  "deflate",
+ "isobmff",
 ]
 
 [[package]]
@@ -117,7 +118,7 @@ dependencies = [
 [[package]]
 name = "hevc"
 version = "0.1.0"
-source = "git+https://github.com/dobbo-ca/hevc-rs?rev=dc3aec975bac441183173870ce3c6a496100eb50#dc3aec975bac441183173870ce3c6a496100eb50"
+source = "git+https://github.com/dobbo-ca/hevc-rs?rev=500f1debe2841858b733282cd2236e73b0325cc7#500f1debe2841858b733282cd2236e73b0325cc7"
 dependencies = [
  "isobmff",
 ]
@@ -125,7 +126,7 @@ dependencies = [
 [[package]]
 name = "isobmff"
 version = "0.1.0"
-source = "git+https://github.com/dobbo-ca/isobmff-rs?rev=439720afc00ff988ff8e25fe3b2f932b09e809e2#439720afc00ff988ff8e25fe3b2f932b09e809e2"
+source = "git+https://github.com/dobbo-ca/isobmff-rs?rev=3234df9063cacce1d728731a526167957c205960#3234df9063cacce1d728731a526167957c205960"
 
 [[package]]
 name = "jobserver"
