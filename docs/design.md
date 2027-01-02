@@ -113,9 +113,8 @@ an allocation failure or the cancel flag ends `read` early.
   the SEI past the 1 MiB `hevc` keeps per picture; `decode` has no
   options parameter, so there is no way to drop the metadata yet.
 
-An AV1 item is decoded at its `a1op` operating point. An `lsel` layer other than the one `av1-rs`
-outputs (the highest it decodes), a grid tile with an `lsel` layer, and grid tiles with different
-operating points are `Unsupported("av1-layer")`.
+An AV1 item, also a grid tile, is decoded at its `a1op` operating point, and gives the frame of its `lsel`
+layer, or an `av1` error when it has no such layer. `av1-rs` reads both properties.
 
 Budget: the base stays charged while the gain map decodes, so the gain map gets the rest of
 `max_alloc`. Each codec call gets `remaining()` as its own `max_alloc` (av1-rs counts

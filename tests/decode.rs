@@ -383,39 +383,46 @@ fn a1op_and_lsel_of_an_av1_item_are_honoured() {
     assert_eq!(layered_luma(a1op(0)).unwrap(), layer1);
     assert_eq!(layered_luma(lsel(1)).unwrap(), layer1);
     assert_eq!(layered_luma(lsel(0xFFFF)).unwrap(), layer1);
-    // The codec outputs the highest layer only.
-    assert_eq!(layered_luma(lsel(0)), Err(Error::Unsupported("av1-layer")));
+    assert_eq!(layered_luma(lsel(0)).unwrap(), layer0);
+    // A layer that the item does not have.
+    assert_eq!(layered_luma(lsel(3)).unwrap_err().class(), "av1");
 }
 
-/// One `Options` value covers all tiles of a grid, and the layer of a tile cannot be checked in
-/// the assembled picture.
+/// Each tile of a grid decodes its own operating point and layer.
 #[cfg(feature = "avif")]
 #[test]
 fn a1op_and_lsel_of_grid_tiles() {
     let grid = |first: Option<Vec<u8>>, second: Option<Vec<u8>>| {
         let mut s = Heif::new(b"avif");
         s.primary = 5;
-        let size = s.prop(ispe(128, 48));
-        let tile = s.prop(ispe(64, 48));
-        let cfg = s.prop(av1c());
+        let size = s.prop(ispe(32, 16));
+        let tile = s.prop(ispe(16, 16));
+        let cfg = s.prop(bx(b"av1C", &[0x81, 0, 0x0c, 0]));
         for (id, extra) in [(1, first), (2, second)] {
             let mut a = vec![tile, cfg];
             a.extend(extra.map(|p| s.prop(p)));
-            s.item(id, b"av01", &[1; 4], &a);
+            s.item(id, b"av01", &two_layers(), &a);
         }
-        s.item(5, b"grid", &[0, 0, 0, 1, 0, 128, 0, 48], &[size]);
+        s.item(5, b"grid", &[0, 0, 0, 1, 0, 32, 0, 16], &[size]);
         s.link(b"dimg", 5, &[1, 2]);
         let data = s.build();
         let img = gainmap::read(&data, &limits(), &no_cancel()).unwrap();
-        gainmap::decode(&data, &img, &limits(), &no_cancel()).unwrap_err()
+        let d = gainmap::decode(&data, &img, &limits(), &no_cancel()).unwrap();
+        let gainmap::Picture::Planes(p) = d.base else {
+            panic!("not planes")
+        };
+        let gainmap::Samples::U8(v) = &p.planes[0].samples else {
+            panic!("not 8-bit")
+        };
+        let half =
+            |x: usize| -> Vec<u8> { v.chunks(32).flat_map(|r| &r[x..x + 16]).copied().collect() };
+        (half(0), half(16))
     };
     let a1op = |op| Some(bx(b"a1op", &[op]));
     let lsel = |id: u16| Some(bx(b"lsel", &id.to_be_bytes()));
-    let refused = Error::Unsupported("av1-layer");
-    assert_eq!(grid(a1op(1), None), refused);
-    assert_eq!(grid(None, a1op(1)), refused);
-    assert_eq!(grid(None, lsel(0)), refused);
-    // All tiles agree: the codec runs (and refuses the stub stream).
-    assert_eq!(grid(a1op(1), a1op(1)).class(), "av1");
-    assert_eq!(grid(a1op(0), lsel(0xFFFF)).class(), "av1");
+    let layer1 = layered_luma(None).unwrap();
+    let layer0 = layered_luma(a1op(1)).unwrap();
+    assert_eq!(grid(a1op(1), None), (layer0.clone(), layer1.clone()));
+    assert_eq!(grid(None, lsel(0)), (layer1.clone(), layer0));
+    assert_eq!(grid(a1op(0), lsel(0xFFFF)), (layer1.clone(), layer1));
 }
